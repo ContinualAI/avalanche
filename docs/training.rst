@@ -155,6 +155,8 @@ Utilities in `avalanche.training.plugins`.
 .. autosummary::
     :toctree: generated
 
+    AOCLPlugin
+    AOCLSchedule
     EarlyStoppingPlugin
     EvaluationPlugin
     LRSchedulerPlugin
