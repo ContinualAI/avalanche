@@ -1,4 +1,13 @@
-# Copyright (c) 2025 Zexin Li. Distributed under the MIT License.
+################################################################################
+# Copyright (c) 2026 ContinualAI.                                              #
+# Copyrights licensed under the MIT License.                                   #
+# See the accompanying LICENSE file for terms.                                 #
+#                                                                              #
+# Date: 30-11-2026                                                             #
+# Author(s): Zexin Li                                                          #
+# E-mail: contact@continualai.org                                              #
+# Website: avalanche.continualai.org                                           #
+################################################################################
 
 """Feedback scheduling from Real-Time Continual Learning on Embedded GPUs (RTSS 2026).
 
@@ -7,6 +16,7 @@ Reference implementation: https://github.com/ZexinLi0w0/RTCL
 """
 
 from math import isfinite
+from numbers import Integral
 from typing import Literal, NamedTuple, Optional, Tuple
 
 from avalanche.core import SupervisedPlugin
@@ -35,8 +45,10 @@ class AOCLPlugin(SupervisedPlugin):
     :param interval_ticks: Initial alternation interval in 100 ms units.
     :param interval_bounds: Inclusive interval bounds in the same units.
     :param omega: Streaming accuracy weight in the unified adaptation metric.
-    :param gamma: Fractional batch size step.
-    :param eta: Fractional interval step.
+    :param gamma: Fractional batch size step. Must move the lower bound by at
+        least one after rounding, or be 0.
+    :param eta: Fractional interval step. Must move the lower bound by at least
+        one after rounding, or be 0.
     :param priority_fraction: Fraction of early progress reserved for training
         in throughput mode.
     :param accuracy_threshold: Accuracy above which the accuracy gate opens.
@@ -70,14 +82,25 @@ class AOCLPlugin(SupervisedPlugin):
             ("safe_interval_ticks", safe_interval_ticks, interval_bounds),
         ):
             lower, upper = bounds
-            if not all(type(x) is int for x in (lower, initial, upper)) or not (
-                1 <= lower <= initial <= upper
-            ):
+            if not all(
+                isinstance(x, Integral) and not isinstance(x, bool)
+                for x in (lower, initial, upper)
+            ) or not (1 <= lower <= initial <= upper):
                 raise ValueError(f"{name} must be an integer within positive bounds")
         if not isfinite(latency_budget) or latency_budget <= 0:
             raise ValueError("latency_budget must be finite and positive")
         if not all(0 <= v <= 1 for v in (omega, gamma, eta)):
             raise ValueError("omega, gamma and eta must be in [0, 1]")
+        # A step that rounds back freezes an axis; the lower bound is the worst case.
+        for name, rate, bounds in (
+            ("gamma", gamma, batch_bounds),
+            ("eta", eta, interval_bounds),
+        ):
+            if rate > 0 and round(bounds[0] * (1 + rate)) <= bounds[0]:
+                raise ValueError(
+                    f"{name} is too small to move from the lower bound {bounds[0]}; "
+                    "use 0 to disable the axis"
+                )
         if not 0 <= priority_fraction <= 1 or not 0 <= accuracy_threshold <= 1:
             raise ValueError(
                 "priority_fraction and accuracy_threshold must be in [0, 1]"
@@ -88,12 +111,12 @@ class AOCLPlugin(SupervisedPlugin):
             raise ValueError("epsilon must be finite and nonnegative")
 
         self.latency_budget = latency_budget
-        self.safe_interval_ticks = safe_interval_ticks
-        self.batch_bounds = batch_bounds
-        self.interval_bounds = interval_bounds
+        self.safe_interval_ticks = int(safe_interval_ticks)
+        self.batch_bounds = (int(batch_bounds[0]), int(batch_bounds[1]))
+        self.interval_bounds = (int(interval_bounds[0]), int(interval_bounds[1]))
         self.omega, self.gamma, self.eta = omega, gamma, eta
         self.epsilon = epsilon
-        self.schedule = AOCLSchedule(batch_size, interval_ticks, "accuracy")
+        self.schedule = AOCLSchedule(int(batch_size), int(interval_ticks), "accuracy")
         self._last_uam: Optional[float] = None
         self.priority_fraction = priority_fraction
         self.accuracy_threshold = accuracy_threshold

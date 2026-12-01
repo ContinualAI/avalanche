@@ -1,6 +1,7 @@
 import os
 import unittest
 
+import numpy as np
 import torch
 from torch import nn
 
@@ -134,9 +135,23 @@ class AOCLTests(unittest.TestCase):
             dict(gamma=-0.1),
             dict(eta=1.2),
             dict(epsilon=-0.1),
+            dict(batch_size=True),
+            # Steps that round back to the lower bound would never move.
+            dict(gamma=0.2),
+            dict(eta=0.25, interval_bounds=(2, 10)),
         ]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 self.make_plugin(**changes)
+
+    def test_accepts_numpy_integers(self):
+        plugin = self.make_plugin(
+            batch_size=np.int64(8),
+            batch_bounds=(np.int32(2), np.int64(16)),
+            safe_interval_ticks=np.int64(7),
+        )
+        schedule = plugin.observe(accuracy=None, latency=0, timing_violation=True)
+        self.assertEqual(schedule, (2, 7, "accuracy"))
+        self.assertTrue(all(type(v) is int for v in schedule[:2]))
 
     def test_bad_observations_leave_schedule_and_history_intact(self):
         plugin = self.make_plugin(omega=1)
