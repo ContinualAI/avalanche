@@ -363,7 +363,8 @@ class StreamConfusionMatrix(PluginMetric[Tensor]):
         self, exp_cm: Tensor, strategy: "SupervisedTemplate"
     ) -> Iterable[int]:
         assert strategy.experience is not None
-        benchmark = strategy.experience.benchmark
+        # DatasetExperience from a validation split may have no benchmark.
+        benchmark = getattr(strategy.experience, "benchmark", None)
 
         if self.absolute_class_order or not isinstance(benchmark, NCScenario):
             return arange(len(exp_cm))

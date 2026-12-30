@@ -1,10 +1,16 @@
-""" Metrics Tests"""
+"""Metrics Tests"""
 
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import torch
 
+from avalanche.benchmarks.scenarios.validation_scenario import (
+    benchmark_with_validation_stream,
+)
 from avalanche.evaluation.metrics import (
+    StreamConfusionMatrix,
     TaskAwareAccuracy,
     TopkAccuracy,
     AverageMeanClassAccuracy,
@@ -26,8 +32,7 @@ from avalanche.evaluation.metrics import (
     LabelsRepartition,
 )
 
-from tests.unit_tests_utils import FAST_TEST, is_github_action
-
+from tests.unit_tests_utils import FAST_TEST, get_fast_benchmark, is_github_action
 
 #################################
 #################################
@@ -460,6 +465,21 @@ class GeneralMetricTests(unittest.TestCase):
                 self.assertEqual(v, 2)
         metric.reset()
         self.assertEqual(metric.result(), {})
+
+    def test_cm_validation_stream_class_order(self):
+        benchmark = benchmark_with_validation_stream(get_fast_benchmark(seed=42))
+        strategy = SimpleNamespace(
+            experience=benchmark.valid_stream[0],
+            is_eval=True,
+            clock=SimpleNamespace(train_iterations=0),
+        )
+        image_creator = Mock()
+        metric = StreamConfusionMatrix(num_classes=10, image_creator=image_creator)
+        metric.before_eval(strategy)
+        metric.update(torch.tensor([0]), torch.tensor([0]))
+        metric.after_eval(strategy)
+        image_creator.assert_called_once()
+        self.assertEqual(list(image_creator.call_args.args[1]), list(range(10)))
 
     def test_cm(self):
         metric = ConfusionMatrix()
