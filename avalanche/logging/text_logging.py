@@ -9,6 +9,7 @@
 # Website: avalanche.continualai.org                                           #
 ################################################################################
 import datetime
+from pathlib import Path
 import sys
 import warnings
 from typing import List, TYPE_CHECKING, Tuple, Type, Optional, TextIO
@@ -268,6 +269,7 @@ class TextLogger(BaseLogger, SupervisedPlugin):
 
         if file_def.startswith("path:"):
             file_def = _remove_prefix(file_def, "path:")
+            Path(file_def).parent.mkdir(parents=True, exist_ok=True)
             return open(file_def, "a")
         elif file_def.startswith("stream:"):
             file_def = _remove_prefix(file_def, "stream:")
