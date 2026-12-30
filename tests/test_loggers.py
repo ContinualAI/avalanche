@@ -4,7 +4,9 @@ Right now they don't do much but they at least check that the loggers run
 without errors.
 """
 
+import pickle
 import unittest
+from pathlib import Path
 
 from torch.optim import SGD
 
@@ -31,6 +33,25 @@ class TestLoggers(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         cls.tempdir.__exit__(None, None, None)
+
+    def test_text_logger_resume(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "nested" / "logs" / "run.txt"
+            path.parent.mkdir(parents=True)
+            with path.open("w") as stream:
+                stream.write("previous entry\n")
+                checkpoint = pickle.dumps(TextLogger(stream))
+
+            with pickle.loads(checkpoint).file as stream:
+                self.assertEqual(Path(stream.name), path)
+            self.assertTrue(path.read_text().startswith("previous entry\n"))
+
+            path.unlink()
+            path.parent.rmdir()
+            path.parent.parent.rmdir()
+            with pickle.loads(checkpoint).file as stream:
+                print("new entry", file=stream)
+            self.assertIn("new entry", path.read_text())
 
     def test_text_logger(self):
         logp = TextLogger()
